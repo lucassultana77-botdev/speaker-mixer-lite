@@ -22,13 +22,16 @@ $output = (Resolve-Path -LiteralPath $OutputDirectory).Path
 $manifest = Join-Path $project 'UserApp.manifest'
 $app = Join-Path $output 'Speaker Mixer Lite.exe'
 $setup = Join-Path $output 'Speaker Mixer Lite Setup.exe'
+$uninstall = Join-Path $output 'Uninstall.exe'
 $license = Join-Path $project 'LICENSE'
 
 $framework = @('mscorlib.dll', 'System.dll', 'System.Core.dll', 'System.Drawing.dll', 'System.Windows.Forms.dll') |
     ForEach-Object { '/reference:' + (Join-Path $References $_) }
 $appSources = @('AssemblyInfo.cs', 'App.cs', 'Audio.cs', 'Spectrum.cs', 'WindowsSpeakerIcon.cs') |
     ForEach-Object { Join-Path $project $_ }
-$setupSources = @('AssemblyInfo.cs', 'Install.cs', 'WindowsSpeakerIcon.cs') |
+$setupSources = @('AssemblyInfo.cs', 'Install.cs', 'InstallationPaths.cs', 'WindowsSpeakerIcon.cs') |
+    ForEach-Object { Join-Path $project $_ }
+$uninstallSources = @('AssemblyInfo.cs', 'Uninstall.cs', 'InstallationPaths.cs') |
     ForEach-Object { Join-Path $project $_ }
 $common = @('/nologo', '/noconfig', '/nostdlib+', '/target:winexe', '/platform:anycpu',
     '/optimize+', '/langversion:4', '/utf8output', "/win32manifest:$manifest")
@@ -37,7 +40,9 @@ $common = @('/nologo', '/noconfig', '/nostdlib+', '/target:winexe', '/platform:a
 if ($LASTEXITCODE -ne 0) { throw 'Application compilation failed.' }
 
 $binder = Join-Path $References 'Microsoft.CSharp.dll'
-$uninstall = Join-Path $project 'Uninstall.ps1'
+& $compiler $common $framework "/out:$uninstall" $uninstallSources
+if ($LASTEXITCODE -ne 0) { throw 'Uninstaller compilation failed.' }
+
 & $compiler $common $framework "/reference:$binder" "/out:$setup" "/resource:$app,Application" "/resource:$uninstall,Uninstaller" "/resource:$license,License" $setupSources
 if ($LASTEXITCODE -ne 0) { throw 'Installer compilation failed.' }
 

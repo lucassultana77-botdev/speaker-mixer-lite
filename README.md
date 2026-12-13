@@ -19,6 +19,8 @@ Bluetooth speakers must already appear as playback devices in Windows. The app m
 2. Select one or more additional outputs. The row marked **Windows default source** is where your regular audio plays.
 3. Click **Start** and play audio in an app that uses the default output. Clear a checkbox to stop mirroring to that device. Click **Stop** to end all mirroring.
 
+To remove an installed copy, open the Windows apps list, select **Speaker Mixer Lite**, and click **Uninstall**. On Windows 7 and 8, use **Control Panel → Programs and Features**.
+
 ## Build from source
 
 Run `Build.ps1` from Windows PowerShell with a .NET Framework 4.0 C# compiler and the .NET Framework 4.0 reference assemblies. The script can locate the reference assemblies from the developer tools. Alternatively, extract the [Microsoft reference assembly package](https://www.nuget.org/packages/Microsoft.NETFramework.ReferenceAssemblies.net40/1.0.3) and pass its `build\.NETFramework\v4.0` folder.

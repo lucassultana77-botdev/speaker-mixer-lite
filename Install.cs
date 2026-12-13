@@ -4,13 +4,13 @@ using System.Drawing;
 using System.IO;
 using System.Reflection;
 using System.Runtime.InteropServices;
+using System.Threading;
 using System.Windows.Forms;
 using Microsoft.Win32;
 
 internal static class Setup
 {
-    private const string App = "Speaker Mixer Lite";
-    private const string RegistryPath = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\SpeakerMixerLite";
+    private const string App = InstallationPaths.AppName;
 
     [STAThread]
     private static int Main(string[] args)
@@ -50,34 +50,44 @@ internal static class Setup
 
     private static void Install()
     {
-        string directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", App);
-        string exe = Path.Combine(directory, App + ".exe");
-        string uninstall = Path.Combine(directory, "Uninstall.ps1");
-        string license = Path.Combine(directory, "LICENSE.txt");
-        string programs = Environment.GetFolderPath(Environment.SpecialFolder.Programs);
-        string link = Path.Combine(programs, App + ".lnk");
-        if (Process.GetProcessesByName(App).Length != 0)
-            throw new InvalidOperationException("Close Speaker Mixer Lite before reinstalling it.");
-
-        Directory.CreateDirectory(directory);
-        WriteResource("Application", exe);
-        WriteResource("Uninstaller", uninstall);
-        WriteResource("License", license);
-        CreateLink(link, exe, directory);
-        using (var entry = Registry.CurrentUser.CreateSubKey(RegistryPath))
+        using (var mutex = new Mutex(false, InstallationPaths.MutexName))
         {
-            string powershell = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows),
-                "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
+            bool acquired;
+            try { acquired = mutex.WaitOne(8000); }
+            catch (AbandonedMutexException) { acquired = true; }
+            if (!acquired) throw new IOException("Another Speaker Mixer Lite installation operation is still running.");
+            try { InstallFiles(); }
+            finally { mutex.ReleaseMutex(); }
+        }
+        Process.Start(new ProcessStartInfo(InstallationPaths.ApplicationPath)
+        {
+            WorkingDirectory = InstallationPaths.DirectoryPath,
+            UseShellExecute = false
+        });
+    }
+
+    private static void InstallFiles()
+    {
+        InstallationPaths.VerifyInstallDirectory();
+        string directory = InstallationPaths.DirectoryPath;
+        Directory.CreateDirectory(directory);
+        WriteResource("Application", InstallationPaths.ApplicationPath);
+        WriteResource("Uninstaller", InstallationPaths.UninstallerPath);
+        WriteResource("License", InstallationPaths.LicensePath);
+        CreateLink(InstallationPaths.ShortcutPath, InstallationPaths.ApplicationPath, directory);
+        using (var entry = Registry.CurrentUser.CreateSubKey(InstallationPaths.RegistryKey))
+        {
             entry.SetValue("DisplayName", App);
             entry.SetValue("DisplayVersion", Assembly.GetExecutingAssembly().GetName().Version.ToString(3));
-            entry.SetValue("DisplayIcon", exe + ",0");
+            entry.SetValue("DisplayIcon", InstallationPaths.ApplicationPath + ",0");
             entry.SetValue("InstallLocation", directory);
-            entry.SetValue("UninstallString", "\"" + powershell + "\" -NoProfile -WindowStyle Hidden -File \"" + uninstall + "\"");
+            string command = "\"" + InstallationPaths.UninstallerPath + "\"";
+            entry.SetValue("UninstallString", command);
+            entry.SetValue("QuietUninstallString", command + " --quiet");
             entry.SetValue("NoModify", 1, RegistryValueKind.DWord);
             entry.SetValue("NoRepair", 1, RegistryValueKind.DWord);
         }
-
-        Process.Start(new ProcessStartInfo(exe) { WorkingDirectory = directory, UseShellExecute = false });
+        File.Delete(InstallationPaths.LegacyUninstallerPath);
     }
 
     private static void WriteResource(string name, string destination)
