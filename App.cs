@@ -29,6 +29,8 @@ internal sealed class MixerWindow : Form
     private readonly System.Windows.Forms.Timer devices = new System.Windows.Forms.Timer { Interval = 950 };
     private readonly System.Windows.Forms.Timer meters = new System.Windows.Forms.Timer { Interval = 85 };
     private string sourceId;
+    private string bluetoothTarget;
+    private bool bluetoothSource;
     private SpeakerRouting.SpectrumMonitor spectrum;
     private Mutex routing;
     private bool sessionBlocked;
@@ -108,6 +110,8 @@ internal sealed class MixerWindow : Form
                 spectrum = sourceId == null ? null : new SpeakerRouting.SpectrumMonitor(sourceId);
                 frequencies.ShowBands(null);
             }
+            bluetoothSource = outputs.Any(output => Same(output.Id, sourceId) && IsBluetooth(output));
+            if (bluetoothSource) bluetoothTarget = null;
 
             var present = new HashSet<string>(outputs.Select(output => output.Id), StringComparer.OrdinalIgnoreCase);
             foreach (string id in rows.Keys.Where(id => !present.Contains(id)).ToArray())
@@ -128,7 +132,9 @@ internal sealed class MixerWindow : Form
                     rows.Add(output.Id, row);
                     speakers.Controls.Add(row);
                 }
-                row.Refresh(output, Same(output.Id, sourceId), checkedOutputs.Contains(output.Id));
+                bool bluetooth = IsBluetooth(output);
+                bool isSelected = bluetooth ? Same(output.Id, bluetoothTarget) : checkedOutputs.Contains(output.Id);
+                row.Refresh(output, Same(output.Id, sourceId), isSelected, bluetooth && bluetoothSource);
             }
             ResizeRows();
             UpdateMirrors();
@@ -140,7 +146,22 @@ internal sealed class MixerWindow : Form
     private void OnSelection(object sender, EventArgs args)
     {
         var row = (SpeakerRow)sender;
-        if (row.Selected) checkedOutputs.Add(row.Id);
+        if (row.IsBluetooth)
+        {
+            if (row.Selected && !bluetoothSource)
+            {
+                string previous = bluetoothTarget;
+                bluetoothTarget = row.Id;
+                SpeakerRow old;
+                if (previous != null && !Same(previous, row.Id) && rows.TryGetValue(previous, out old))
+                {
+                    old.SetSelected(false);
+                    old.StopMirror();
+                }
+            }
+            else if (Same(row.Id, bluetoothTarget)) bluetoothTarget = null;
+        }
+        else if (row.Selected) checkedOutputs.Add(row.Id);
         else checkedOutputs.Remove(row.Id);
         UpdateMirrors();
     }
@@ -170,7 +191,13 @@ internal sealed class MixerWindow : Form
         finally { if (gate != null) gate.Dispose(); }
     }
 
-    private bool IsTarget(SpeakerRow row) { return !Same(row.Id, sourceId) && checkedOutputs.Contains(row.Id); }
+    private bool IsTarget(SpeakerRow row)
+    {
+        if (Same(row.Id, sourceId)) return false;
+        return row.IsBluetooth ? !bluetoothSource && Same(row.Id, bluetoothTarget) : checkedOutputs.Contains(row.Id);
+    }
+
+    internal static bool IsBluetooth(SpeakerRouting.Endpoint output) { return Same(output.Transport, "Bluetooth"); }
 
     private void UpdateMirrors()
     {
@@ -203,7 +230,7 @@ internal sealed class MixerWindow : Form
             status.Text = "Source: " + source.DeviceName + "  ·  " + rows.Values.Count(row => row.Mirroring) + " / " + targets + " outputs mirroring";
         else if (sessionBlocked && targets != 0)
             status.Text = "Stop the other Speaker Mixer session, then click Start again.";
-        else status.Text = "Source: " + source.DeviceName + "  ·  Select outputs, then click Start.";
+        else status.Text = "Select outputs, then click Start. Lite supports one Bluetooth output at a time.";
     }
 
     private void ResizeRows()
@@ -230,12 +257,14 @@ internal sealed class SpeakerRow : Panel
     internal string Id { get; private set; }
     internal string DeviceName { get { return selected.Text; } }
     internal bool Selected { get { return selected.Checked; } }
+    internal bool IsBluetooth { get; private set; }
     internal bool Mirroring { get { return mirror != null && mirror.Status == "Mirroring"; } }
     internal event EventHandler SelectionChanged;
 
     internal SpeakerRow(SpeakerRouting.Endpoint device)
     {
         Id = device.Id;
+        IsBluetooth = MixerWindow.IsBluetooth(device);
         Height = 77;
         Margin = new Padding(0, 0, 0, 6);
         var layout = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 3, ColumnCount = 2,
@@ -280,17 +309,16 @@ internal sealed class SpeakerRow : Panel
         layout.SetRowSpan(volume, 2);
     }
 
-    internal void Refresh(SpeakerRouting.Endpoint device, bool source, bool isSelected)
+    internal void Refresh(SpeakerRouting.Endpoint device, bool source, bool isSelected, bool bluetoothBlocked)
     {
-        updating = true;
+        IsBluetooth = MixerWindow.IsBluetooth(device);
         selected.Text = device.Name;
         sourceName.Text = device.Name;
-        sourceName.Visible = source;
-        selected.Visible = !source;
-        selected.Checked = !source && isSelected;
-        updating = false;
+        sourceName.Visible = source || bluetoothBlocked;
+        selected.Visible = !source && !bluetoothBlocked;
+        SetSelected(!source && !bluetoothBlocked && isSelected);
         string kind = String.IsNullOrEmpty(device.Transport) ? "Audio output" : device.Transport;
-        string state = source ? "Windows default source" : mirror == null ? "" :
+        string state = source ? "Windows default source" : bluetoothBlocked ? "The default output uses Lite’s Bluetooth slot" : mirror == null ? "" :
             Mirroring ? "Mirroring" : mirror.Status == "Connecting" ? "Connecting" : "Audio unavailable";
         description.Text = String.IsNullOrEmpty(state) ? kind : kind + "  ·  " + state;
         try
@@ -301,6 +329,13 @@ internal sealed class SpeakerRow : Panel
         catch (COMException) { ReleaseMeter(); }
         catch (UnauthorizedAccessException) { ReleaseMeter(); }
         volume.Enabled = level != null;
+    }
+
+    internal void SetSelected(bool value)
+    {
+        updating = true;
+        try { selected.Checked = value; }
+        finally { updating = false; }
     }
 
     private void ReadVolume()

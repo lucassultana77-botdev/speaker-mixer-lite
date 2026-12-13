@@ -142,8 +142,8 @@ internal static partial class SpeakerRouting
                         name = ReadText(store, deviceKeys, 2) ?? "Audio output";
                         if (!String.IsNullOrWhiteSpace(adapter)) name += " (" + adapter + ")";
                     }
-                    string bus = ReadText(store, deviceKeys, 24) ?? ReadText(store, routingKeys, 2);
-                    result.Add(new Endpoint(id, name, adapter, TransportName(bus)));
+                    string transport = TransportName(ReadText(store, deviceKeys, 24)) ?? TransportName(ReadText(store, routingKeys, 2));
+                    result.Add(new Endpoint(id, name, adapter, transport));
                 }
                 catch (COMException) { } // An endpoint can disappear while Windows enumerates it.
                 finally

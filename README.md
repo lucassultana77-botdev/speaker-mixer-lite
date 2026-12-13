@@ -11,7 +11,7 @@ Speaker Mixer Lite mirrors your default Windows playback device to additional wi
 | 10 (recommended) | Included .NET Framework 4.x |
 | 11 | Included .NET Framework 4.x |
 
-Bluetooth speakers must already appear as playback devices in Windows. The app mirrors the shared-mode audio sent to the Windows default output. Bluetooth latency depends on the device and driver.
+Bluetooth speakers must already appear as playback devices in Windows. Lite uses one Bluetooth output at a time, including the default playback device if it is Bluetooth. Wired or USB outputs can be used alongside it. The app mirrors the shared-mode audio sent to the Windows default output. Bluetooth latency depends on the device and driver.
 
 ## Use
 
