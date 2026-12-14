@@ -2,6 +2,8 @@
 
 Speaker Mixer Lite mirrors your default Windows playback device to additional wired, USB, or Bluetooth outputs. It shows a separate Windows volume control and a direct, unsmoothed peak bar for each output. Five frequency bands show the default output's spectrum from 20 Hz to 20 kHz.
 
+[Visit the Speaker Mixer website](https://speaker-mixer.vercel.app/)
+
 ## Windows compatibility
 
 | Windows version | Requirement |
